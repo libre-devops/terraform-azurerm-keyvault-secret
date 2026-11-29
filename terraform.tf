@@ -5,8 +5,8 @@ terraform {
   required_providers {
     azurerm = {
       source = "hashicorp/azurerm"
-      # 4.23.0 is where azurerm_key_vault_secret gained value_wo / value_wo_version.
-      version = ">= 4.23.0, < 5.0.0"
+      # Every azurerm_key_vault_secret argument the module sets, value_wo included, is in 5.0.0.
+      version = ">= 5.0.0, < 6.0.0"
     }
     random = {
       source = "hashicorp/random"

@@ -19,7 +19,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -28,7 +28,7 @@ module "rg" {
 # immediately. purge_protection is off only so the example is disposable.
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -71,10 +71,20 @@ ephemeral "random_password" "supplied" {
   special = true
 }
 
-# Complete call: every feature. A caller-supplied value (from the ephemeral resource above), several
-# generated secrets exercising the generation controls, a rotated secret (value_wo_version = 2),
-# content_type, not_before / expiration dates, and per-secret tags. No secret value is ever stored in
-# state or shown in the plan.
+# A value that is in this stack's state already: a managed random_password keeps its result in state.
+# Passing it through secret_values_in_state (the provider's value) keeps it in state here too, which
+# costs nothing, and Terraform then follows it: a change to the value reaches the vault with no
+# version bump.
+resource "random_password" "shared" {
+  length  = 40
+  special = true
+}
+
+# Complete call: every feature. A caller-supplied value (from the ephemeral resource above), a value
+# kept in state (from the managed resource above), several generated secrets exercising the
+# generation controls, a rotated secret (value_wo_version = 2), content_type, not_before / expiration
+# dates, per-secret tags and timeouts. Apart from app-shared-key, which is in state on purpose, no
+# secret value is stored in state or shown in the plan.
 module "keyvault_secret" {
   source = "../../"
 
@@ -86,6 +96,11 @@ module "keyvault_secret" {
     "app-connection-string" = ephemeral.random_password.supplied.result
   }
 
+  # Kept in state (sensitive) and followed automatically, for a value that is in state already.
+  secret_values_in_state = {
+    "app-shared-key" = random_password.shared.result
+  }
+
   secrets = {
     # Value supplied by the caller (from secret_values), with metadata and dates.
     "app-connection-string" = {
@@ -93,6 +108,13 @@ module "keyvault_secret" {
       not_before_date = "2026-01-01T00:00:00Z"
       expiration_date = "2027-01-01T00:00:00Z"
       tags            = { Component = "app" }
+    }
+
+    # Value kept in state (from secret_values_in_state), with its own timeouts. It takes no
+    # value_wo_version: Terraform detects a change to this value itself.
+    "app-shared-key" = {
+      content_type = "text/plain"
+      timeouts     = { create = "15m", delete = "15m" }
     }
 
     # Simple generated secret.
@@ -120,5 +142,4 @@ module "keyvault_secret" {
       override_special = "!#$%&*-_=+"
     }
   }
-
 }

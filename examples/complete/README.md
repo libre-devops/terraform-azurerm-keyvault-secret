@@ -15,11 +15,13 @@
 # Complete example
 
 Every feature of the module. A caller-supplied ephemeral value (from an `ephemeral "random_password"`
-in the example, showing how to pass a value that never touches state), several generated secrets that
-exercise the generation controls (`length`, `special`, `override_special`, and the `min_*` counts), a
-rotated secret via `value_wo_version`, plus `content_type`, not-before / expiration dates, and per-secret
-tags. No secret value is ever stored in state or printed in the plan. Run it with `just e2e complete`,
-which applies the stack then always destroys it.
+in the example, showing how to pass a value that never touches state), a value kept in state through
+`secret_values_in_state` (from a managed `random_password`, whose result is in state already),
+several generated secrets that exercise the generation controls (`length`, `special`,
+`override_special`, and the `min_*` counts), a rotated secret via `value_wo_version`, plus
+`content_type`, not-before / expiration dates, per-secret tags, and timeouts. Apart from the one kept
+in state on purpose, no secret value is stored in state or printed in the plan. Run it with
+`just e2e complete`, which applies the stack then always destroys it.
 
 [![Terraform Registry](https://img.shields.io/badge/registry-libre--devops-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/namespaces/libre-devops)
 
@@ -48,7 +50,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -57,7 +59,7 @@ module "rg" {
 # immediately. purge_protection is off only so the example is disposable.
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -100,10 +102,20 @@ ephemeral "random_password" "supplied" {
   special = true
 }
 
-# Complete call: every feature. A caller-supplied value (from the ephemeral resource above), several
-# generated secrets exercising the generation controls, a rotated secret (value_wo_version = 2),
-# content_type, not_before / expiration dates, and per-secret tags. No secret value is ever stored in
-# state or shown in the plan.
+# A value that is in this stack's state already: a managed random_password keeps its result in state.
+# Passing it through secret_values_in_state (the provider's value) keeps it in state here too, which
+# costs nothing, and Terraform then follows it: a change to the value reaches the vault with no
+# version bump.
+resource "random_password" "shared" {
+  length  = 40
+  special = true
+}
+
+# Complete call: every feature. A caller-supplied value (from the ephemeral resource above), a value
+# kept in state (from the managed resource above), several generated secrets exercising the
+# generation controls, a rotated secret (value_wo_version = 2), content_type, not_before / expiration
+# dates, per-secret tags and timeouts. Apart from app-shared-key, which is in state on purpose, no
+# secret value is stored in state or shown in the plan.
 module "keyvault_secret" {
   source = "../../"
 
@@ -115,6 +127,11 @@ module "keyvault_secret" {
     "app-connection-string" = ephemeral.random_password.supplied.result
   }
 
+  # Kept in state (sensitive) and followed automatically, for a value that is in state already.
+  secret_values_in_state = {
+    "app-shared-key" = random_password.shared.result
+  }
+
   secrets = {
     # Value supplied by the caller (from secret_values), with metadata and dates.
     "app-connection-string" = {
@@ -122,6 +139,13 @@ module "keyvault_secret" {
       not_before_date = "2026-01-01T00:00:00Z"
       expiration_date = "2027-01-01T00:00:00Z"
       tags            = { Component = "app" }
+    }
+
+    # Value kept in state (from secret_values_in_state), with its own timeouts. It takes no
+    # value_wo_version: Terraform detects a change to this value itself.
+    "app-shared-key" = {
+      content_type = "text/plain"
+      timeouts     = { create = "15m", delete = "15m" }
     }
 
     # Simple generated secret.
@@ -149,43 +173,44 @@ module "keyvault_secret" {
       override_special = "!#$%&*-_=+"
     }
   }
-
 }
 ```
 
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.23.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | >= 3.7.0, < 4.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.23.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
+| <a name="provider_random"></a> [random](#provider\_random) | >= 3.7.0, < 4.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
-| <a name="module_keyvault"></a> [keyvault](#module\_keyvault) | libre-devops/keyvault/azurerm | ~> 4.0 |
+| ---- | ------ | ------- |
+| <a name="module_keyvault"></a> [keyvault](#module\_keyvault) | libre-devops/keyvault/azurerm | ~> 5.0 |
 | <a name="module_keyvault_secret"></a> [keyvault\_secret](#module\_keyvault\_secret) | ../../ | n/a |
-| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
+| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
+| [random_password.shared](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/password) | resource |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -195,7 +220,7 @@ module "keyvault_secret" {
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_secret_ids"></a> [secret\_ids](#output\_secret\_ids) | Map of secret name to versioned id. |
 | <a name="output_secret_ids_zipmap"></a> [secret\_ids\_zipmap](#output\_secret\_ids\_zipmap) | Map of secret name to { name, id }. |
 | <a name="output_secret_versionless_ids"></a> [secret\_versionless\_ids](#output\_secret\_versionless\_ids) | Map of secret name to versionless id. |
