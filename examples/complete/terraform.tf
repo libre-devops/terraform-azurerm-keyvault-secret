@@ -1,6 +1,6 @@
 terraform {
   # 1.11 is the floor for write-only (value_wo) and ephemeral values.
-  required_version = ">= 1.11.0, < 2.0.0"
+  required_version = ">= 1.17.0, < 2.0.0"
 
   required_providers {
     azurerm = {

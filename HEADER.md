@@ -71,7 +71,7 @@ secret.
 **Timeouts:** each entry in `secrets` takes `timeouts` (`create`, `read`, `update`, `delete`). Every
 key is optional with no default, so the provider's own default applies unless you set one.
 
-Requires Terraform >= 1.11 (write-only arguments and ephemeral values), azurerm >= 5.0, and the
+Requires Terraform >= 1.17 (write-only arguments and ephemeral values), azurerm >= 5.0, and the
 random provider >= 3.7 (the ephemeral `random_password`). Pairs with the `keyvault` module, which
 creates the vault and grants the writer access.
 
